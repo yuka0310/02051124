@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>単位円と三角比</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: white;
+            color: #1e293b;
+            font-family: sans-serif;
+        }
+        canvas {
+            touch-action: none;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        input[type="range"] {
+            accent-color: #3b82f6;
+        }
+        /* 分数表示用スタイル */
+        .fraction {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            line-height: 1;
+            font-size: 0.9em;
+        }
+        .fraction-line {
+            border-top: 1px solid currentColor;
+            width: 100%;
+            height: 0;
+            margin: 1px 0;
+        }
+        .coordinate-label {
+            position: absolute;
+            pointer-events: none;
+            background-color: rgba(255, 255, 255, 0.95);
+            border: 1px solid #e2e8f0;
+            padding: 4px 12px;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.1s ease-out;
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-2xl">
+        <div class="relative flex justify-center py-4 mb-6">
+            <canvas id="trigCanvas" width="480" height="280"></canvas>
+            
+            <!-- 座標表示ラベル -->
+            <div id="coordinateLabel" class="coordinate-label">
+                (<span>x</span>, <span>y</span>)
+            </div>
+        </div>
+
+        <div class="mt-6 px-10">
+            <input
+                type="range"
+                id="angleSlider"
+                min="0"
+                max="180"
+                step="0.1"
+                value="135"
+                class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
+            >
+            <div class="flex justify-between text-xs text-slate-400 mt-2 font-mono">
+                <span>0°</span>
+                <span>45°</span>
+                <span>90°</span>
+                <span>135°</span>
+                <span>180°</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('trigCanvas');
+        const ctx = canvas.getContext('2d');
+        const slider = document.getElementById('angleSlider');
+        const label = document.getElementById('coordinateLabel');
+
+        let angle = 135;
+        let isDragging = false;
+
+        const specialAngles = {
+            0:   { s: "0",           c: "1" },
+            30:  { s: "1/2",         c: "√3/2" },
+            45:  { s: "1/√2",        c: "1/√2" },
+            60:  { s: "√3/2",        c: "1/2" },
+            90:  { s: "1",           c: "0" },
+            120: { s: "√3/2",        c: "-1/2" },
+            135: { s: "1/√2",        c: "-1/√2" },
+            150: { s: "1/2",         c: "-√3/2" },
+            180: { s: "0",           c: "-1" }
+        };
+
+        function createFractionHTML(text) {
+            if (!text.includes('/')) return `<span>${text}</span>`;
+            
+            const isNegative = text.startsWith('-');
+            const absText = isNegative ? text.substring(1) : text;
+            const [num, den] = absText.split('/');
+            
+            return `
+                <div class="inline-flex items-center">
+                    ${isNegative ? '<span class="mr-0.5 text-[1.1em]">−</span>' : ''}
+                    <div class="fraction">
+                        <span class="pb-0.5">${num}</span>
+                        <div class="fraction-line"></div>
+                        <span class="pt-0.5">${den}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateLabel(data) {
+            label.innerHTML = `
+                <span>(</span>
+                ${createFractionHTML(data.c)}
+                <span>,</span>
+                ${createFractionHTML(data.s)}
+                <span>)</span>
+            `;
+
+            const rad = (angle * Math.PI) / 180;
+            const radius = 160;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height - 40;
+
+            const px = centerX + radius * Math.cos(rad);
+            const py = centerY - radius * Math.sin(rad);
+
+            // ラベルの位置調整 (Canvasからの相対位置)
+            label.style.left = `calc(50% + ${radius * Math.cos(rad)}px - 40px)`;
+            label.style.top = `${py - 50}px`;
+        }
+
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            const centerX = w / 2;
+            const centerY = h - 40;
+            const radius = 160;
+
+            ctx.clearRect(0, 0, w, h);
+
+            // 座標軸
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(20, centerY); ctx.lineTo(w - 20, centerY);
+            ctx.moveTo(centerX, 20); ctx.lineTo(centerX, h - 20);
+            ctx.stroke();
+
+            // 軸ラベル
+            ctx.fillStyle = '#64748b';
+            ctx.font = 'italic 16px serif';
+            ctx.fillText('x', w - 15, centerY + 15);
+            ctx.fillText('y', centerX + 10, 25);
+            ctx.fillText('O', centerX - 20, centerY + 20);
+
+            // 半円
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, 0, Math.PI, true);
+            ctx.stroke();
+
+            const rad = (angle * Math.PI) / 180;
+            const px = centerX + radius * Math.cos(rad);
+            const py = centerY - radius * Math.sin(rad);
+
+            // 角度の扇形
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.15)';
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.arc(centerX, centerY, radius, 0, -rad, true);
+            ctx.fill();
+
+            // 動径 OP
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+
+            // 垂線
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px, centerY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 角度の円弧
+            ctx.strokeStyle = '#1e293b';
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 40, 0, -rad, true);
+            ctx.stroke();
+            
+            // 角の数値表示
+            const midRad = rad / 2;
+            const lx = centerX + 55 * Math.cos(midRad);
+            const ly = centerY - 55 * Math.sin(midRad);
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText(`${Math.round(angle)}°`, lx - 10, ly);
+
+            // 点P
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(px, py, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 18px serif';
+            ctx.fillText('P', px - 10, py - 15);
+
+            // データ取得
+            const rounded = Math.round(angle);
+            let currentData;
+            if (specialAngles[rounded]) {
+                currentData = specialAngles[rounded];
+            } else {
+                currentData = {
+                    s: Math.sin(rad).toFixed(3),
+                    c: Math.cos(rad).toFixed(3)
+                };
+            }
+            updateLabel(currentData);
+        }
+
+        function updateFromEvent(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+            
+            const centerX = rect.width / 2;
+            const centerY = rect.height - 40;
+            
+            let rad = Math.atan2(centerY - y, x - centerX);
+            let deg = (rad * 180) / Math.PI;
+            
+            if (deg < 0) deg = 0;
+            if (deg > 180) deg = 180;
+
+            // スナップ機能
+            for (let sa in specialAngles) {
+                if (Math.abs(deg - sa) < 4) {
+                    deg = parseFloat(sa);
+                    break;
+                }
+            }
+            angle = deg;
+            slider.value = angle;
+            draw();
+        }
+
+        slider.addEventListener('input', (e) => {
+            angle = parseFloat(e.target.value);
+            draw();
+        });
+
+        canvas.addEventListener('mousedown', (e) => { isDragging = true; updateFromEvent(e); });
+        window.addEventListener('mousemove', (e) => { if (isDragging) updateFromEvent(e); });
+        window.addEventListener('mouseup', () => { isDragging = false; });
+
+        canvas.addEventListener('touchstart', (e) => { isDragging = true; updateFromEvent(e); e.preventDefault(); }, { passive: false });
+        window.addEventListener('touchmove', (e) => { if (isDragging) updateFromEvent(e); }, { passive: false });
+        window.addEventListener('touchend', () => { isDragging = false; });
+
+        // 初期描画
+        window.onload = draw;
+    </script>
+</body>
+</html>
